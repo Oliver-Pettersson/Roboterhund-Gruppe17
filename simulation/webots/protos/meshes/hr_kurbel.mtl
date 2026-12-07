@@ -1,0 +1,34 @@
+newmtl crank
+Kd 0.929 0.537 0.212
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl pin
+Kd 0.667 0.710 0.749
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl coupler
+Kd 0.878 0.690 0.290
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl stahl
+Kd 0.867 0.886 0.902
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl druck
+Kd 0.282 0.659 0.455
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

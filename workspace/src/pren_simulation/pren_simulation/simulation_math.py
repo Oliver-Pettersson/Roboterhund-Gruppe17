@@ -7,11 +7,11 @@ import random
 
 @dataclass(frozen=True)
 class DifferentialDrive:
-    """Geometrie des Pioneer 3-DX in der Webots-Welt."""
+    """Antriebsgeometrie des Roboterhunds in der Webots-Welt (Hinterachse)."""
 
-    wheel_radius_m: float = 0.0975
-    wheel_base_m: float = 0.33
-    max_wheel_speed: float = 12.3   # rad/s
+    wheel_radius_m: float = 0.030
+    wheel_base_m: float = 0.162
+    max_wheel_speed: float = 26.28   # rad/s
 
     def wheel_speeds(self, linear: float, angular: float) -> tuple:
         """Rechnet Fahrbefehl (m/s, rad/s) in begrenzte Raddrehzahlen (links, rechts) um."""

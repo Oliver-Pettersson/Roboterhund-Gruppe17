@@ -1,0 +1,345 @@
+#VRML_SIM R2025a utf8
+# Roboterhund PREN1 Gruppe 17, erzeugt aus dem 3D-Modell (komplett_webots.py). Nicht von Hand aendern.
+# Koordinaten: x vorne, y links, z oben. Ursprung = Mitte Rahmen auf Hoehe der Laengsprofile.
+# Haltung: Jedes Beingelenk hat einen Positionsmotor. Die Steuerung stellt alle Gelenke eines Beinpaars aus
+# der Tabelle hund_haltung.json ein (ein Servo pro Achse im echten Roboter, Kurbelwinkel psi 0..168 Grad).
+# Fahren: Hinterraeder angetrieben (rad_l, rad_r, Encoder 2797 Schritte/U), Omni-Raeder vorne frei drehend.
+# keywords: robot/legged
+
+PROTO Roboterhund [
+  field SFVec3f    translation     0 0 0.2117
+  field SFRotation rotation        0 0 1 0
+  field SFString   name            "Roboterhund"
+  field SFString   controller      "hund_demo"
+  field MFString   controllerArgs  []
+  field SFString   window          "<generic>"
+  field SFBool     supervisor      FALSE
+  field SFBool     synchronization TRUE
+  field MFNode     extensionSlot   []
+]
+{
+  Robot {
+    translation IS translation
+    rotation IS rotation
+    name IS name
+    controller IS controller
+    controllerArgs IS controllerArgs
+    window IS window
+    supervisor IS supervisor
+    synchronization IS synchronization
+    children [
+    CadShape { url [ "meshes/koerper.obj" ] }
+    Group { children IS extensionSlot }
+    InertialUnit { translation -0.1265 0 0.047 name "bno055" }
+    Gyro { translation -0.1265 0 0.047 name "bno055_gyro" }
+    Accelerometer { translation -0.1265 0 0.047 name "bno055_acc" }
+    LED { translation -0.085 0 0.085 name "status_led" color [ 0 1 0 1 0 0 ] children [ Shape { appearance PBRAppearance { baseColor 1 0.8 0 roughness 0.5 metalness 0 } geometry Cylinder { radius 0.005 height 0.003 } } ] }
+    Speaker { translation -0.14 -0.036 0.049 name "lautsprecher" }
+    # ---- Kopf: Nicken um +-30 Grad, Kamera vorne
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.15 0 0.108 }
+      device [
+        RotationalMotor { name "kopf_servo" minPosition -0.9 maxPosition 0.9 maxTorque 1000 maxVelocity 20 acceleration -1 }
+        PositionSensor { name "kopf_servo_sensor" }
+      ]
+      endPoint Solid {
+        translation 0.15 0 0.108
+        children [
+          CadShape { url [ "meshes/kopf.obj" ] }
+          Camera { translation 0.1 0 0 name "kamera" fieldOfView 1.2 width 640 height 480 }
+        ]
+        name "kopf"
+      }
+    }
+    # ---- Schwanz: Wedeln um die Hochachse
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 0 1 anchor -0.165 0 0.06 }
+      device [
+        RotationalMotor { name "schwanz_servo" minPosition -0.8 maxPosition 0.8 maxTorque 1000 maxVelocity 20 acceleration -1 }
+        PositionSensor { name "schwanz_servo_sensor" }
+      ]
+      endPoint Solid { translation -0.165 0 0.06 children [ CadShape { url [ "meshes/schwanz.obj" ] } ] name "schwanz" }
+    }
+    # ---- Bein vl
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.135 0.058 0 }
+      device [
+        RotationalMotor { name "vl_oberschenkel" minPosition -0.6417 maxPosition 0.0500 maxTorque 20 maxVelocity 10 acceleration -1 }
+            PositionSensor { name "vl_oberschenkel_sensor" }
+      ]
+      endPoint Solid {
+       translation 0.135 0.058 0
+       children [ CadShape { url [ "meshes/vl_oberschenkel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.03767 0 -0.06136 }
+           device [
+             RotationalMotor { name "vl_zwischenrad" minPosition -1.2335 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "vl_zwischenrad_sensor" }
+           ]
+           endPoint Solid { translation -0.03767 0 -0.06136 children [ CadShape { url [ "meshes/vl_zwischenrad.obj" ] } ] name "vl_zwischenrad" }
+         }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.06279 0 -0.10226 }
+           device [
+             RotationalMotor { name "vl_unterschenkel" minPosition -0.0500 maxPosition 1.2335 maxTorque 20 maxVelocity 10 acceleration -1 }
+                  PositionSensor { name "vl_unterschenkel_sensor" }
+           ]
+           endPoint Solid {
+           translation -0.06279 0 -0.10226
+           children [ CadShape { url [ "meshes/vl_unterschenkel.obj" ] }
+             HingeJoint {
+               jointParameters HingeJointParameters { axis 0 1 0 anchor 0.0617 0 -0.07743 }
+               device [
+                 PositionSensor { name "vl_rad_sensor" }
+               ]
+               endPoint Solid {
+               translation 0.0617 0 -0.07743
+               children [ CadShape { url [ "meshes/vl_rad.obj" ] } ]
+               name "vl_rad"
+               contactMaterial "omni"
+               boundingObject Pose { translation 0 0.0185 0 rotation 1 0 0 1.5708 children [ Cylinder { radius 0.0300 height 0.0208 } ] }
+               physics Physics { density -1 mass 0.0600 centerOfMass [ 0 0.0185 0 ] inertiaMatrix [ 0.000024 0.000024 0.000024 0 0 0 ] }
+              }
+             } ]
+           name "vl_unterschenkel"
+           physics Physics { density -1 mass 0.1199 centerOfMass [ 0.0294 0.0114 -0.0302 ] inertiaMatrix [ 0.000048 0.000048 0.000048 0 0 0 ] }
+          }
+         } ]
+       name "vl_oberschenkel"
+       physics Physics { density -1 mass 0.0799 centerOfMass [ -0.0314 0.0265 -0.0511 ] inertiaMatrix [ 0.000032 0.000032 0.000032 0 0 0 ] }
+      }
+    }
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.19177 0.058 -0.07555 }
+      device [
+        RotationalMotor { name "vl_kurbel" minPosition -0.0500 maxPosition 2.9822 maxTorque 1000 maxVelocity 20 acceleration -1 }
+            PositionSensor { name "vl_kurbel_sensor" }
+      ]
+      endPoint Solid {
+       translation 0.19177 0.058 -0.07555
+       children [ CadShape { url [ "meshes/vl_kurbel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.0173 0 -0.00261 }
+           device [
+             RotationalMotor { name "vl_koppel" minPosition -3.1899 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "vl_koppel_sensor" }
+           ]
+           endPoint Solid { translation 0.0173 0 -0.00261 children [ CadShape { url [ "meshes/vl_koppel.obj" ] } ] name "vl_koppel" }
+         } ]
+       name "vl_kurbel"
+      }
+    }
+    # ---- Bein vr
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.135 -0.058 0 }
+      device [
+        RotationalMotor { name "vr_oberschenkel" minPosition -0.6417 maxPosition 0.0500 maxTorque 20 maxVelocity 10 acceleration -1 }
+            PositionSensor { name "vr_oberschenkel_sensor" }
+      ]
+      endPoint Solid {
+       translation 0.135 -0.058 0
+       children [ CadShape { url [ "meshes/vr_oberschenkel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.03767 0 -0.06136 }
+           device [
+             RotationalMotor { name "vr_zwischenrad" minPosition -1.2335 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "vr_zwischenrad_sensor" }
+           ]
+           endPoint Solid { translation -0.03767 0 -0.06136 children [ CadShape { url [ "meshes/vr_zwischenrad.obj" ] } ] name "vr_zwischenrad" }
+         }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.06279 0 -0.10226 }
+           device [
+             RotationalMotor { name "vr_unterschenkel" minPosition -0.0500 maxPosition 1.2335 maxTorque 20 maxVelocity 10 acceleration -1 }
+                  PositionSensor { name "vr_unterschenkel_sensor" }
+           ]
+           endPoint Solid {
+           translation -0.06279 0 -0.10226
+           children [ CadShape { url [ "meshes/vr_unterschenkel.obj" ] }
+             HingeJoint {
+               jointParameters HingeJointParameters { axis 0 1 0 anchor 0.0617 0 -0.07743 }
+               device [
+                 PositionSensor { name "vr_rad_sensor" }
+               ]
+               endPoint Solid {
+               translation 0.0617 0 -0.07743
+               children [ CadShape { url [ "meshes/vr_rad.obj" ] } ]
+               name "vr_rad"
+               contactMaterial "omni"
+               boundingObject Pose { translation 0 -0.0185 0 rotation 1 0 0 1.5708 children [ Cylinder { radius 0.0300 height 0.0208 } ] }
+               physics Physics { density -1 mass 0.0600 centerOfMass [ 0 -0.0185 0 ] inertiaMatrix [ 0.000024 0.000024 0.000024 0 0 0 ] }
+              }
+             } ]
+           name "vr_unterschenkel"
+           physics Physics { density -1 mass 0.1199 centerOfMass [ 0.0294 -0.0114 -0.0302 ] inertiaMatrix [ 0.000048 0.000048 0.000048 0 0 0 ] }
+          }
+         } ]
+       name "vr_oberschenkel"
+       physics Physics { density -1 mass 0.0799 centerOfMass [ -0.0314 -0.0265 -0.0511 ] inertiaMatrix [ 0.000032 0.000032 0.000032 0 0 0 ] }
+      }
+    }
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.19177 -0.058 -0.07555 }
+      device [
+        RotationalMotor { name "vr_kurbel" minPosition -0.0500 maxPosition 2.9822 maxTorque 1000 maxVelocity 20 acceleration -1 }
+            PositionSensor { name "vr_kurbel_sensor" }
+      ]
+      endPoint Solid {
+       translation 0.19177 -0.058 -0.07555
+       children [ CadShape { url [ "meshes/vr_kurbel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.0173 0 -0.00261 }
+           device [
+             RotationalMotor { name "vr_koppel" minPosition -3.1899 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "vr_koppel_sensor" }
+           ]
+           endPoint Solid { translation 0.0173 0 -0.00261 children [ CadShape { url [ "meshes/vr_koppel.obj" ] } ] name "vr_koppel" }
+         } ]
+       name "vr_kurbel"
+      }
+    }
+    # ---- Bein hl
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.135 0.058 0 }
+      device [
+        RotationalMotor { name "hl_oberschenkel" minPosition -0.6417 maxPosition 0.0500 maxTorque 20 maxVelocity 10 acceleration -1 }
+            PositionSensor { name "hl_oberschenkel_sensor" }
+      ]
+      endPoint Solid {
+       translation -0.135 0.058 0
+       children [ CadShape { url [ "meshes/hl_oberschenkel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.03767 0 -0.06136 }
+           device [
+             RotationalMotor { name "hl_zwischenrad" minPosition -1.2335 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "hl_zwischenrad_sensor" }
+           ]
+           endPoint Solid { translation -0.03767 0 -0.06136 children [ CadShape { url [ "meshes/hl_zwischenrad.obj" ] } ] name "hl_zwischenrad" }
+         }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.06279 0 -0.10226 }
+           device [
+             RotationalMotor { name "hl_unterschenkel" minPosition -0.0500 maxPosition 1.2335 maxTorque 20 maxVelocity 10 acceleration -1 }
+                  PositionSensor { name "hl_unterschenkel_sensor" }
+           ]
+           endPoint Solid {
+           translation -0.06279 0 -0.10226
+           children [ CadShape { url [ "meshes/hl_unterschenkel.obj" ] }
+             HingeJoint {
+               jointParameters HingeJointParameters { axis 0 1 0 anchor 0.0617 0 -0.07743 }
+               device [
+                 RotationalMotor { name "rad_l" maxVelocity 26.28 maxTorque 1.77 acceleration 80 }
+                      PositionSensor { name "rad_l_encoder" resolution 0.002246 }
+               ]
+               endPoint Solid {
+               translation 0.0617 0 -0.07743
+               children [ CadShape { url [ "meshes/hl_rad.obj" ] } ]
+               name "hl_rad"
+               contactMaterial "rad"
+               boundingObject Pose { translation 0 0.01925 0 rotation 1 0 0 1.5708 children [ Cylinder { radius 0.0300 height 0.0215 } ] }
+               physics Physics { density -1 mass 0.0332 centerOfMass [ 0 0.01925 0 ] inertiaMatrix [ 0.000013 0.000013 0.000013 0 0 0 ] }
+              }
+             } ]
+           name "hl_unterschenkel"
+           physics Physics { density -1 mass 0.3249 centerOfMass [ 0.0300 -0.0146 -0.0320 ] inertiaMatrix [ 0.000130 0.000130 0.000130 0 0 0 ] }
+          }
+         } ]
+       name "hl_oberschenkel"
+       physics Physics { density -1 mass 0.0799 centerOfMass [ -0.0314 0.0265 -0.0511 ] inertiaMatrix [ 0.000032 0.000032 0.000032 0 0 0 ] }
+      }
+    }
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.07823 0.058 -0.07555 }
+      device [
+        RotationalMotor { name "hl_kurbel" minPosition -0.0500 maxPosition 2.9822 maxTorque 1000 maxVelocity 20 acceleration -1 }
+            PositionSensor { name "hl_kurbel_sensor" }
+      ]
+      endPoint Solid {
+       translation -0.07823 0.058 -0.07555
+       children [ CadShape { url [ "meshes/hl_kurbel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.0173 0 -0.00261 }
+           device [
+             RotationalMotor { name "hl_koppel" minPosition -3.1899 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "hl_koppel_sensor" }
+           ]
+           endPoint Solid { translation 0.0173 0 -0.00261 children [ CadShape { url [ "meshes/hl_koppel.obj" ] } ] name "hl_koppel" }
+         } ]
+       name "hl_kurbel"
+      }
+    }
+    # ---- Bein hr
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.135 -0.058 0 }
+      device [
+        RotationalMotor { name "hr_oberschenkel" minPosition -0.6417 maxPosition 0.0500 maxTorque 20 maxVelocity 10 acceleration -1 }
+            PositionSensor { name "hr_oberschenkel_sensor" }
+      ]
+      endPoint Solid {
+       translation -0.135 -0.058 0
+       children [ CadShape { url [ "meshes/hr_oberschenkel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.03767 0 -0.06136 }
+           device [
+             RotationalMotor { name "hr_zwischenrad" minPosition -1.2335 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "hr_zwischenrad_sensor" }
+           ]
+           endPoint Solid { translation -0.03767 0 -0.06136 children [ CadShape { url [ "meshes/hr_zwischenrad.obj" ] } ] name "hr_zwischenrad" }
+         }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.06279 0 -0.10226 }
+           device [
+             RotationalMotor { name "hr_unterschenkel" minPosition -0.0500 maxPosition 1.2335 maxTorque 20 maxVelocity 10 acceleration -1 }
+                  PositionSensor { name "hr_unterschenkel_sensor" }
+           ]
+           endPoint Solid {
+           translation -0.06279 0 -0.10226
+           children [ CadShape { url [ "meshes/hr_unterschenkel.obj" ] }
+             HingeJoint {
+               jointParameters HingeJointParameters { axis 0 1 0 anchor 0.0617 0 -0.07743 }
+               device [
+                 RotationalMotor { name "rad_r" maxVelocity 26.28 maxTorque 1.77 acceleration 80 }
+                      PositionSensor { name "rad_r_encoder" resolution 0.002246 }
+               ]
+               endPoint Solid {
+               translation 0.0617 0 -0.07743
+               children [ CadShape { url [ "meshes/hr_rad.obj" ] } ]
+               name "hr_rad"
+               contactMaterial "rad"
+               boundingObject Pose { translation 0 -0.01925 0 rotation 1 0 0 1.5708 children [ Cylinder { radius 0.0300 height 0.0215 } ] }
+               physics Physics { density -1 mass 0.0332 centerOfMass [ 0 -0.01925 0 ] inertiaMatrix [ 0.000013 0.000013 0.000013 0 0 0 ] }
+              }
+             } ]
+           name "hr_unterschenkel"
+           physics Physics { density -1 mass 0.3249 centerOfMass [ 0.0300 0.0146 -0.0320 ] inertiaMatrix [ 0.000130 0.000130 0.000130 0 0 0 ] }
+          }
+         } ]
+       name "hr_oberschenkel"
+       physics Physics { density -1 mass 0.0799 centerOfMass [ -0.0314 -0.0265 -0.0511 ] inertiaMatrix [ 0.000032 0.000032 0.000032 0 0 0 ] }
+      }
+    }
+    HingeJoint {
+      jointParameters HingeJointParameters { axis 0 -1 0 anchor -0.07823 -0.058 -0.07555 }
+      device [
+        RotationalMotor { name "hr_kurbel" minPosition -0.0500 maxPosition 2.9822 maxTorque 1000 maxVelocity 20 acceleration -1 }
+            PositionSensor { name "hr_kurbel_sensor" }
+      ]
+      endPoint Solid {
+       translation -0.07823 -0.058 -0.07555
+       children [ CadShape { url [ "meshes/hr_kurbel.obj" ] }
+         HingeJoint {
+           jointParameters HingeJointParameters { axis 0 -1 0 anchor 0.0173 0 -0.00261 }
+           device [
+             RotationalMotor { name "hr_koppel" minPosition -3.1899 maxPosition 0.0500 maxTorque 1000 maxVelocity 20 acceleration -1 }
+                  PositionSensor { name "hr_koppel_sensor" }
+           ]
+           endPoint Solid { translation 0.0173 0 -0.00261 children [ CadShape { url [ "meshes/hr_koppel.obj" ] } ] name "hr_koppel" }
+         } ]
+       name "hr_kurbel"
+      }
+    }
+    ]
+    boundingObject Pose { translation -0.0145 0 0.036 children [ Box { size 0.301 0.114 0.092 } ] }
+    physics Physics { density -1 mass 2.0880 centerOfMass [ 0.01118 0 0.01905 ] }
+  }
+}

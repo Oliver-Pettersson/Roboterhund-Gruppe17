@@ -1,0 +1,90 @@
+newmtl alu
+Kd 0.765 0.792 0.816
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl druck
+Kd 0.282 0.659 0.455
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl stahlblau
+Kd 0.227 0.431 0.647
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl motor
+Kd 0.231 0.255 0.282
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl gelb
+Kd 0.949 0.761 0.000
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl pcb
+Kd 0.122 0.435 0.329
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl rot
+Kd 0.839 0.157 0.157
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl stahl
+Kd 0.867 0.886 0.902
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl akku
+Kd 0.169 0.373 0.659
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl schale
+Kd 0.843 0.859 0.878
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl frame
+Kd 0.490 0.537 0.588
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl coupler
+Kd 0.878 0.690 0.290
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl riemen
+Kd 0.043 0.051 0.059
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

@@ -1,0 +1,27 @@
+newmtl schale
+Kd 0.843 0.859 0.878
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl motor
+Kd 0.231 0.255 0.282
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl pcb
+Kd 0.122 0.435 0.329
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl alu
+Kd 0.765 0.792 0.816
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

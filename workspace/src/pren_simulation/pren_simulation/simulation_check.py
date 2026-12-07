@@ -17,13 +17,14 @@ from dataclasses import dataclass
 import math
 import sys
 import time
-from typing import Callable, List
+from typing import Callable, Dict, List
 
 from nav_msgs.msg import Odometry
 from pren_interfaces.msg import DogCommand, DogSignal, Posture, RobotState
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from sensor_msgs.msg import JointState
 from std_msgs.msg import Empty
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -51,10 +52,13 @@ class SimulationCheck(Node):
         self.posture = None
         self.signals: List[int] = []
         self.position = (math.nan, math.nan)
+        self.yaw = math.nan
+        self.joints: Dict[str, float] = {}
         self.create_subscription(RobotState, '/pren/robot_state', self._on_state, 10)
         self.create_subscription(Posture, '/pren/posture', self._on_posture, LATCHED)
         self.create_subscription(DogSignal, '/pren/dog_signal', self._on_signal, 10)
         self.create_subscription(Odometry, '/odom', self._on_odometry, 10)
+        self.create_subscription(JointState, '/joint_states', self._on_joints, 10)
         self.results: List[CheckResult] = []
 
     # ------------------------------------------------------------ Hilfen
@@ -70,6 +74,22 @@ class SimulationCheck(Node):
 
     def _on_odometry(self, msg):
         self.position = (msg.pose.pose.position.x, msg.pose.pose.position.y)
+        ori = msg.pose.pose.orientation
+        self.yaw = 2.0 * math.atan2(ori.z, ori.w)
+
+    def _on_joints(self, msg):
+        self.joints = dict(zip(msg.name, msg.position))
+
+    def _joints_match(self, targets: Dict[str, float], tol: float = 0.08) -> bool:
+        for name, expected in targets.items():
+            actual = self.joints.get(name)
+            if actual is None or abs(actual - expected) > tol:
+                return False
+        return True
+
+    def _is_upright_at_start(self) -> bool:
+        yaw_err = math.atan2(math.sin(self.yaw - math.pi), math.cos(self.yaw - math.pi))
+        return math.hypot(*self.position) < 0.10 and abs(yaw_err) < 0.35
 
     def wait_until(self, condition: Callable[[], bool], timeout_s: float) -> bool:
         deadline = time.monotonic() + timeout_s
@@ -106,20 +126,59 @@ class SimulationCheck(Node):
         return connected
 
     def check_postures(self) -> None:
-        for name, command, posture, state in (
-                ('SITZ', DogCommand.SITZ, Posture.SIT, 'SITTING'),
-                ('PLATZ', DogCommand.PLATZ, Posture.LIE, 'LYING'),
-                ('AUF', DogCommand.AUF, Posture.STAND, 'STANDING')):
+        cases = (
+            ('SITZ', DogCommand.SITZ, Posture.SIT, 'SITTING', {
+                'vl_oberschenkel': 0.0,
+                'hl_oberschenkel': -0.592,
+                'hl_kurbel': 2.932,
+                'hl_koppel': -3.140,
+            }),
+            ('PLATZ', DogCommand.PLATZ, Posture.LIE, 'LYING', {
+                'vl_oberschenkel': -0.592,
+                'hl_oberschenkel': -0.592,
+                'hl_kurbel': 2.932,
+                'hl_koppel': -3.140,
+            }),
+            ('AUF', DogCommand.AUF, Posture.STAND, 'STANDING', {
+                'vl_oberschenkel': 0.0,
+                'hl_oberschenkel': 0.0,
+                'hl_kurbel': 0.0,
+                'hl_koppel': 0.0,
+            }),
+        )
+        for name, command, posture, state, targets in cases:
             self.send(command)
-            ok = self.wait_until(lambda: self.posture == posture
-                                 and self.state.state == state, 3.0)
-            self.record(f'{name} -> Haltung {state}', ok)
+            ok = self.wait_until(
+                lambda p=posture, s=state, t=targets: (
+                    self.posture == p
+                    and self.state.state == s
+                    and self._joints_match(t)
+                ),
+                3.5,
+            )
+            if ok and name == 'SITZ':
+                self.wait(1.5)
+                ok = self._joints_match(targets) and self._is_upright_at_start()
+            detail = (f'(vl={self.joints.get("vl_oberschenkel", math.nan):.3f}, '
+                      f'hl={self.joints.get("hl_oberschenkel", math.nan):.3f}, '
+                      f'koppel={self.joints.get("hl_koppel", math.nan):.3f})')
+            self.record(f'{name} -> Haltung {state}', ok, detail)
 
     def check_praise(self) -> None:
         self.signals.clear()
         self.send(DogCommand.BRAV)
-        ok = self.wait_until(lambda: DogSignal.PRAISE in self.signals, 3.0)
-        self.record('BRAV -> Lob-Signal', ok)
+        min_tail = 0.0
+        max_tail = 0.0
+        deadline = time.monotonic() + 2.5
+        while time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.02)
+            tail = self.joints.get('schwanz_servo', 0.0)
+            min_tail = min(min_tail, tail)
+            max_tail = max(max_tail, tail)
+            if DogSignal.PRAISE in self.signals and min_tail < -0.35 and max_tail > 0.35:
+                break
+        ok = DogSignal.PRAISE in self.signals and min_tail < -0.35 and max_tail > 0.35
+        self.record('BRAV -> Lob-Signal', ok, f'(schwanz [{min_tail:.2f}, {max_tail:.2f}] rad)')
 
     def check_come_here(self) -> None:
         start = self.position
@@ -148,8 +207,13 @@ class SimulationCheck(Node):
         barks = self.signals.count(DogSignal.BARK)
         home = math.hypot(*self.position)
         # Ende sitzend mit Ton (Anforderung 5.8), danach keine Sperre mehr.
-        sitting = self.wait_until(lambda: self.posture == Posture.SIT
-                                  and self.state.state == 'SITTING' and not self.state.busy, 3.0)
+        sitting = self.wait_until(
+            lambda: (self.posture == Posture.SIT
+                     and self.state.state == 'SITTING'
+                     and not self.state.busy
+                     and self._joints_match({'vl_oberschenkel': 0.0, 'hl_oberschenkel': -0.592})),
+            3.5,
+        )
         finals = self.signals.count(DogSignal.MISSION_COMPLETE)
         self.record(f'SUCH Lauf {run}',
                     busy and locked and done and barks == 1 and home < 0.25 and sitting

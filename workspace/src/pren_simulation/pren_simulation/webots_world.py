@@ -6,10 +6,21 @@ einfachen Zahlen und muss Webots nicht kennen.
 """
 
 import math
+from typing import Dict
 
-START_TRANSLATION = [0.0, 0.0, 0.0975]
+from pren_simulation.dog_posture import LEG_NAMES, LEG_PARTS
+
+START_TRANSLATION = [0.0, 0.0, 0.2117]
 START_ROTATION = [0.0, 0.0, 1.0, math.pi]   # Blick zum Schiedsrichter
 BONE_HEIGHT_M = 0.025
+POSTURE_SENSOR_JOINTS = (
+    'vl_oberschenkel',
+    'hl_oberschenkel',
+    'vl_kurbel',
+    'hl_kurbel',
+    'hl_koppel',
+    'schwanz_servo',
+)
 CONE_COLOR_SEARCHING = ([0.0, 0.8, 1.0], [0.0, 0.25, 0.5])
 CONE_COLOR_DETECTED = ([1.0, 0.85, 0.0], [0.7, 0.5, 0.0])
 LABEL_ID = 0
@@ -23,16 +34,43 @@ class WebotsWorld:
         self._robot = supervisor
         self.timestep_ms = int(supervisor.getBasicTimeStep())
 
-        self._left_motor = supervisor.getDevice('left wheel')
-        self._right_motor = supervisor.getDevice('right wheel')
+        self._left_motor = supervisor.getDevice('rad_l')
+        self._right_motor = supervisor.getDevice('rad_r')
         for motor in (self._left_motor, self._right_motor):
             motor.setPosition(float('inf'))
             motor.setVelocity(0.0)
 
-        self._left_encoder = supervisor.getDevice('left wheel sensor')
-        self._right_encoder = supervisor.getDevice('right wheel sensor')
+        self._left_encoder = supervisor.getDevice('rad_l_encoder')
+        self._right_encoder = supervisor.getDevice('rad_r_encoder')
         self._left_encoder.enable(self.timestep_ms)
         self._right_encoder.enable(self.timestep_ms)
+
+        self._leg_motors = {
+            f'{leg}_{part}': supervisor.getDevice(f'{leg}_{part}')
+            for leg in LEG_NAMES
+            for part in LEG_PARTS
+        }
+        for motor in self._leg_motors.values():
+            if motor is not None:
+                motor.setPosition(0.0)
+
+        self._posture_sensors = {
+            joint: supervisor.getDevice(f'{joint}_sensor')
+            for joint in POSTURE_SENSOR_JOINTS
+        }
+        for sensor in self._posture_sensors.values():
+            if sensor is not None:
+                sensor.enable(self.timestep_ms)
+
+        self._head_motor = supervisor.getDevice('kopf_servo')
+        if self._head_motor is not None:
+            self._head_motor.setPosition(0.0)
+        self._tail_motor = supervisor.getDevice('schwanz_servo')
+        if self._tail_motor is not None:
+            self._tail_motor.setPosition(0.0)
+        self._status_led = supervisor.getDevice('status_led')
+        if self._status_led is not None:
+            self._status_led.set(1)
 
         self._keyboard = supervisor.getKeyboard()
         self._keyboard.enable(self.timestep_ms)
@@ -60,6 +98,33 @@ class WebotsWorld:
         values = (self._left_encoder.getValue(), self._right_encoder.getValue())
         return tuple(0.0 if math.isnan(value) else value for value in values)
 
+    def set_leg_positions(self, positions: Dict[str, float]) -> None:
+        """Setzt die Zielwinkel der Beingelenke in rad."""
+        for name, angle in positions.items():
+            motor = self._leg_motors.get(name)
+            if motor is not None:
+                motor.setPosition(angle)
+
+    def posture_sensor_positions(self) -> Dict[str, float]:
+        """Aktuelle Gelenkwinkel der Haltungssensoren in rad."""
+        positions: Dict[str, float] = {}
+        for name, sensor in self._posture_sensors.items():
+            if sensor is None:
+                continue
+            value = sensor.getValue()
+            positions[name] = 0.0 if math.isnan(value) else float(value)
+        return positions
+
+    def set_tail_angle(self, angle_rad: float) -> None:
+        """Setzt den Winkel des Schwanzservos in rad."""
+        if self._tail_motor is not None:
+            self._tail_motor.setPosition(angle_rad)
+
+    def set_head_angle(self, angle_rad: float) -> None:
+        """Setzt den Nickwinkel des Kopfservos in rad."""
+        if self._head_motor is not None:
+            self._head_motor.setPosition(angle_rad)
+
     def robot_position_and_orientation(self) -> tuple:
         """Position [x, y, z] und Rotationsmatrix des Roboters (Ground Truth)."""
         return self._self_node.getPosition(), self._self_node.getOrientation()
@@ -67,6 +132,9 @@ class WebotsWorld:
     def move_robot_to_start(self) -> None:
         """Setzt den Roboter ins Startfeld mit Blick zum Schiedsrichter."""
         self.set_wheel_speeds(0.0, 0.0)
+        self.set_leg_positions(dict.fromkeys(self._leg_motors, 0.0))
+        self.set_head_angle(0.0)
+        self.set_tail_angle(0.0)
         self._self_node.getField('translation').setSFVec3f(START_TRANSLATION)
         self._self_node.getField('rotation').setSFRotation(START_ROTATION)
         self._self_node.resetPhysics()

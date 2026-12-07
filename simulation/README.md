@@ -95,7 +95,7 @@ Exit-Code 0 bedeutet: alles bestanden.
 ## 4. Ablauf, Befehle & Suchmission
 
 ### Ausgangssituation
-* Der Roboter (Pioneer 3-DX) startet im Startfeld bei $(0, 0)$, um 180 Grad vom Suchbereich abgewandt, mit Blick zum Schiedsrichter.
+* Der Roboter (Roboterhund) startet im Startfeld bei $(0, 0)$, um 180 Grad vom Suchbereich abgewandt, mit Blick zum Schiedsrichter.
 * Der Knochen wird bei jedem Start und Reset zufällig im Suchsektor platziert.
 * Die Knochenerkennung ist in der Simulation ein Sichtkegel von ±22,5° und 3 m Reichweite, berechnet aus den Positionen in Webots.
 
@@ -110,19 +110,19 @@ Exit-Code 0 bedeutet: alles bestanden.
 | **BRAV** | Sprache | Lob-Signal, Zustand bleibt |
 | **SUCH** | Sprache | Startet die Suchmission |
 
-Befehle aus einer nicht erlaubten Quelle (z. B. PLATZ per Sprache) werden ignoriert. Das Bedienfenster darf zum Testen alle Befehle senden. Haltung und Lob zeigt die Simulation als Text im 3D-Fenster an.
+Befehle aus einer nicht erlaubten Quelle (z. B. PLATZ per Sprache) werden ignoriert. Das Bedienfenster darf zum Testen alle Befehle senden. Haltung wird direkt über die Beine des Roboterhund-Modells eingenommen und zusätzlich als Text im 3D-Fenster angezeigt; Lob und Fund werden über Licht, Ton und Schwanzwedeln signalisiert.
 
 ### Suchablauf (SUCH)
 
 ```mermaid
 flowchart TD
     A["Befehl SUCH"] --> B["1. 180°-Drehung zum Suchbereich"]
-    B --> C["2. Suchbereich in Schlangenlinien absuchen (0,36 m/s)"]
+    B --> C["2. Suchbereich in Schlangenlinien absuchen (0,58 m/s)"]
     C -->|Knochen im Sichtkegel| D["3. Knochen anfahren"]
     C -->|4,6 m ohne Fund| F
     D -->|3 Messungen in Folge <= 0,32 m| E["4. Gefunden: einmal bellen (2,2 s)"]
     D -->|Knochen > 1,5 s verloren| C
-    E --> F["5. Rückfahrt ins Startfeld (0,44 m/s)"]
+    E --> F["5. Rückfahrt ins Startfeld (0,62 m/s)"]
     F --> G["6. Drehung zurück zum Schiedsrichter"]
     G --> H["7. Hund setzt sich, Abschlusston"]
 ```

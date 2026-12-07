@@ -20,11 +20,13 @@ import math
 from pathlib import Path
 import random
 import time
+from typing import Dict, Optional
 
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from pren_interfaces.msg import BoneDetection, DogSignal, Posture, RobotState
 from pren_simulation.dog_appearance import DogAppearance
+from pren_simulation.dog_posture import PostureController
 from pren_simulation.simulation_math import (
     DifferentialDrive,
     random_bone_position,
@@ -105,12 +107,16 @@ class WebotsBridgeNode(Node):
         msg.twist.twist.angular.z = angular
         self._odom_pub.publish(msg)
 
-    def publish_wheel_positions(self, left: float, right: float) -> None:
-        """Veroeffentlicht die Encoderwerte der Raeder."""
+    def publish_wheel_positions(self, left: float, right: float,
+                                posture_joints: Optional[Dict[str, float]] = None) -> None:
+        """Veroeffentlicht die Encoderwerte der Raeder und Haltungsgelenke."""
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
         msg.name = ['left_wheel_joint', 'right_wheel_joint']
         msg.position = [left, right]
+        if posture_joints:
+            msg.name.extend(posture_joints.keys())
+            msg.position.extend(posture_joints.values())
         self._joint_pub.publish(msg)
 
     def publish_bone(self, visible: bool, distance: float, bearing: float) -> None:
@@ -134,29 +140,43 @@ class SimulationLoop:
         self._sounds = sounds
         self._drive = DifferentialDrive()
         self._cone = VisionCone()
+        self._posture = PostureController()
         self._rng = random.Random()
         self._wheel_speeds = (0.0, 0.0)
 
     def run(self) -> None:
         """Laeuft, bis Webots beendet wird."""
         self._world.center_camera()
+        self._world.set_leg_positions(self._posture.reset())
         self._place_bone_randomly()
         while self._world.step():
             rclpy.spin_once(self._node, timeout_sec=0.0)
             now = time.monotonic()
             if self._node.reset_requested or self._world.reset_key_pressed():
                 self._reset()
+            self._update_posture()
             self._drive_robot(now)
             self._publish_sensors()
             self._update_effects(now)
 
+    def _update_posture(self) -> None:
+        self._posture.set_target(self._node.appearance.posture)
+        dt_s = self._world.timestep_ms / 1000.0
+        self._world.set_leg_positions(self._posture.step(dt_s))
+
     def _drive_robot(self, now: float) -> None:
-        left, right = self._drive.wheel_speeds(*self._node.requested_velocity(now))
+        if self._posture.is_standing:
+            left, right = self._drive.wheel_speeds(*self._node.requested_velocity(now))
+        else:
+            left, right = 0.0, 0.0
         self._world.set_wheel_speeds(left, right)
         self._wheel_speeds = (left, right)
 
     def _publish_sensors(self) -> None:
-        self._node.publish_wheel_positions(*self._world.wheel_positions())
+        self._node.publish_wheel_positions(
+            *self._world.wheel_positions(),
+            posture_joints=self._world.posture_sensor_positions(),
+        )
 
         position, orientation = self._world.robot_position_and_orientation()
         x, y = position[0], position[1]
@@ -177,11 +197,14 @@ class SimulationLoop:
                 self._sounds.play(sound)
         self._node.pending_signals.clear()
         self._world.set_light_intensity(appearance.light_intensity(now))
+        self._world.set_tail_angle(appearance.tail_angle(now))
         self._world.show_status(appearance.status_text(now))
 
     def _reset(self) -> None:
         self._sounds.stop()
         self._world.move_robot_to_start()
+        self._world.set_leg_positions(self._posture.reset())
+        self._world.set_tail_angle(0.0)
         self._place_bone_randomly()
         self._world.center_camera()
         self._node.appearance.reset()

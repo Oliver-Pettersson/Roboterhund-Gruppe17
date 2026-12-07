@@ -8,8 +8,8 @@ dog_behavior:
     odom_timeout_s: 0.5         # ohne frische Odometrie haelt der Hund an
     bone_timeout_s: 0.5         # aeltere Knochenmeldungen werden verworfen
     search:
-      search_speed: 0.36          # m/s beim Absuchen
-      return_speed: 0.44          # m/s bei der Rueckfahrt
+      search_speed: 0.58          # m/s beim Absuchen
+      return_speed: 0.62          # m/s bei der Rueckfahrt
       contact_distance_m: 0.32    # ab diesem Abstand gilt der Knochen als erreicht
       search_area_length_m: 4.6   # danach ohne Fund zurueck
       celebrate_duration_s: 2.2

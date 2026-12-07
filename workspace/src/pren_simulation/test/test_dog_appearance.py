@@ -44,4 +44,22 @@ def test_reset_turns_effects_off():
     appearance.reset()
 
     assert appearance.light_intensity(0.5) == 0.0
+    assert appearance.tail_angle(0.5) == 0.0
     assert appearance.status_text(0.5) == 'Hund steht'
+
+
+def test_tail_wags_on_praise_bark_and_mission_complete():
+    appearance = DogAppearance()
+    assert appearance.tail_angle(0.1) == 0.0
+
+    appearance.on_signal(DogSignal.PRAISE, now=1.0)
+    assert appearance.tail_angle(1.1) != 0.0
+    assert appearance.tail_angle(3.6) == 0.0
+
+    appearance.on_signal(DogSignal.BARK, now=5.0)
+    assert appearance.tail_angle(5.1) != 0.0
+    assert appearance.tail_angle(5.0 + BARK_LIGHT_DURATION_S) == 0.0
+
+    appearance.on_signal(DogSignal.MISSION_COMPLETE, now=10.0)
+    assert appearance.tail_angle(10.1) != 0.0
+    assert appearance.tail_angle(12.1) == 0.0

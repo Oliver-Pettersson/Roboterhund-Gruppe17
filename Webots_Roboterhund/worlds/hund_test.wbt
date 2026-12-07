@@ -1,0 +1,20 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "../protos/Roboterhund.proto"
+
+WorldInfo {
+  info [ "Testwelt fuer das Roboterhund-Modell, PREN1 Gruppe 17" ]
+  basicTimeStep 8
+  contactProperties [
+    ContactProperties { material2 "rad" coulombFriction [ 0.8 ] }
+    ContactProperties { material2 "omni" coulombFriction [ 0.05 ] }
+  ]
+}
+Viewpoint { orientation -0.2 0.2 0.96 1.7 position 0.25 -1.2 0.6 follow "Roboterhund" }
+TexturedBackground { }
+TexturedBackgroundLight { }
+RectangleArena { floorSize 3 3 }
+Roboterhund { }

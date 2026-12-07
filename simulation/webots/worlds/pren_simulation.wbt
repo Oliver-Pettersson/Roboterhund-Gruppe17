@@ -4,11 +4,15 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/Floor.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/traffic/protos/TrafficCone.proto"
-EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/adept/pioneer3/protos/Pioneer3dx.proto"
+EXTERNPROTO "../protos/Roboterhund.proto"
 
 WorldInfo {
   title "PREN Roboterhund Such-Simulation"
   basicTimeStep 16
+  contactProperties [
+    ContactProperties { material2 "rad" coulombFriction [ 0.8 ] }
+    ContactProperties { material2 "omni" coulombFriction [ 0.05 ] }
+  ]
 }
 DEF VIEWPOINT Viewpoint {
   fieldOfView 0.95
@@ -177,22 +181,17 @@ DEF CELEBRATION_LIGHT PointLight {
 }
 
 # =============================================================
-# ROBOTER (Pioneer 3-DX mit Supervisor, Speaker & Sichtkegel)
+# ROBOTER (Roboterhund mit Supervisor & Sichtkegel)
 # =============================================================
-DEF PIONEER_3DX Pioneer3dx {
-  translation 0 0 0.0975
+DEF ROBOTERHUND Roboterhund {
+  translation 0 0 0.2117
   rotation 0 0 1 3.14159
   controller "<extern>"
   supervisor TRUE
   extensionSlot [
-    # Roboter-Lautsprecher fuer akustisches Signal
-    DEF ROBOT_SPEAKER Speaker {
-      name "speaker"
-    }
-
     # Visueller halbtransparenter Sichtkegel (Reichweite 3m, Oeffnung 45 Grad)
     DEF VISION_CONE Pose {
-      translation 0 0 -0.08
+      translation 0 0 -0.19
       children [
         Shape {
           appearance DEF VISION_CONE_APP PBRAppearance {

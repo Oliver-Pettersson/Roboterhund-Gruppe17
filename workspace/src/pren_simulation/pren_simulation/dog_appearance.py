@@ -1,8 +1,8 @@
 """
 Wie die Simulation Haltung und Signale des Hundes sichtbar und hoerbar macht.
 
-Der Pioneer-Roboter hat keine Beine. Haltung, Taetigkeit und Lob werden deshalb als
-Text im 3D-Fenster angezeigt, der Knochenfund mit Licht und Bellen.
+Haltung wird im 3D-Modell ueber die Beine eingenommen und zusaetzlich als Text im
+3D-Fenster angezeigt; Lob, Knochenfund und Abschluss zeigen Licht, Ton und Schwanzwedeln.
 """
 
 import math
@@ -22,7 +22,10 @@ SIGNAL_SOUND = {
 }
 
 BARK_LIGHT_DURATION_S = 2.2
-PRAISE_DURATION_S = 2.0
+PRAISE_DURATION_S = 2.5
+MISSION_WAG_DURATION_S = 2.0
+TAIL_WAG_AMPLITUDE_RAD = 0.65
+TAIL_WAG_FREQUENCY_RAD_S = 10.0
 
 
 class DogAppearance:
@@ -37,13 +40,18 @@ class DogAppearance:
         self.activity = ''
         self._light_until = -math.inf
         self._praise_until = -math.inf
+        self._wag_until = -math.inf
 
     def on_signal(self, signal: int, now: float) -> Optional[str]:
         """Startet den Effekt zum Signal. Gibt die abzuspielende Tondatei zurueck."""
         if signal == DogSignal.BARK:
             self._light_until = now + BARK_LIGHT_DURATION_S
+            self._wag_until = max(self._wag_until, now + BARK_LIGHT_DURATION_S)
         elif signal == DogSignal.PRAISE:
             self._praise_until = now + PRAISE_DURATION_S
+            self._wag_until = max(self._wag_until, now + PRAISE_DURATION_S)
+        elif signal == DogSignal.MISSION_COMPLETE:
+            self._wag_until = max(self._wag_until, now + MISSION_WAG_DURATION_S)
         return SIGNAL_SOUND.get(signal)
 
     def status_text(self, now: float) -> str:
@@ -60,3 +68,9 @@ class DogAppearance:
         if now >= self._light_until:
             return 0.0
         return 5.0 + 3.0 * math.sin(now * 10.0)
+
+    def tail_angle(self, now: float) -> float:
+        """Schwanzwinkel in rad beim Wedeln, sonst neutral (0 rad)."""
+        if now >= self._wag_until:
+            return 0.0
+        return TAIL_WAG_AMPLITUDE_RAD * math.sin(now * TAIL_WAG_FREQUENCY_RAD_S)

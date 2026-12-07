@@ -1,0 +1,13 @@
+newmtl wheel
+Kd 0.290 0.561 0.847
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl reifen
+Kd 0.188 0.212 0.235
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

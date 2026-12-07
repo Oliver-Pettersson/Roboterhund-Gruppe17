@@ -1,0 +1,13 @@
+newmtl idler
+Kd 0.812 0.839 0.863
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl coupler
+Kd 0.878 0.690 0.290
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

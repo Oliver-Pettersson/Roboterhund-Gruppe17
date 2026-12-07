@@ -1,0 +1,13 @@
+newmtl druck
+Kd 0.282 0.659 0.455
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1
+
+newmtl reifen
+Kd 0.188 0.212 0.235
+Ka 0 0 0
+Ks 0.1 0.1 0.1
+Ns 20
+d 1

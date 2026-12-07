@@ -38,7 +38,7 @@ flowchart TD
 
     subgraph ActuationLayer["Aktorik- & Simulationsschicht"]
         Bridge["Webots Bridge<br>simulation/webots/webots_bridge.py"]
-        WebotsSim["Webots 3D-Simulation (Pioneer 3-DX)"]
+        WebotsSim["Webots 3D-Simulation (Roboterhund)"]
         Hardware["Realer Roboterhund (Raspberry Pi 5 / Motor-Treiber)"]
     end
 
