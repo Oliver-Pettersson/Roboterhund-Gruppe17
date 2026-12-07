@@ -122,7 +122,75 @@ def run_simulation():
     print("\n--- Test 3: Reset state ---")
     detector.reset_state()
     assert detector.last_triggered_word is None
+    assert detector.pending_keyword is None
     print("[PASS] Reset state cleared active word successfully.")
+
+    # Test 4: Debounce (0.5s stabilization) test
+    print("\n--- Test 4: 0.5s State Debounce Logic ---")
+    detector.reset_state()
+    triggered_history.clear()
+
+    # Simulate detecting "hier" while speaking
+    detector._handle_detected_text("hier")
+    assert len(triggered_history) == 0, "State must NOT update immediately while speaking!"
+    assert detector.pending_keyword == ("hier", "Hier")
+
+    # Check debounce after 0.2s -> still within 0.5s window, no update
+    t0 = detector.last_update_time
+    detector._check_debounce(now=t0 + 0.2)
+    assert len(triggered_history) == 0, "State must NOT update after only 0.2s!"
+
+    # Simulate speech continuing with "sitz" within 0.3s
+    detector._handle_detected_text("sitz")
+    assert detector.pending_keyword == ("sitz", "Sitz")
+    assert len(triggered_history) == 0, "State must NOT update while speech updates continue!"
+
+    # Check debounce after 0.55s from last update -> commits "Sitz"
+    t1 = detector.last_update_time
+    detector._check_debounce(now=t1 + 0.55)
+    assert len(triggered_history) == 1 and triggered_history[-1][1] == "Sitz", "State must update to 'Sitz' after 0.5s of no updates!"
+    print("[PASS] State only updated after 0.5s of no updates, preventing multiple updates while speaking.")
+
+    # Test 5: New 'Brav' keyword test
+    print("\n--- Test 5: 'Brav' Keyword Recognition & Trigger ---")
+    detector._handle_detected_text("brav")
+    assert detector.pending_keyword == ("brav", "Brav")
+    t2 = detector.last_update_time
+    detector._check_debounce(now=t2 + 0.55)
+    assert len(triggered_history) == 2 and triggered_history[-1][1] == "Brav", "Keyword 'Brav' must trigger successfully!"
+    print("[PASS] German keyword 'Brav' triggered successfully.")
+
+    # Test 6: Mute and Unmute functionality
+    print("\n--- Test 6: Mute and Unmute Logic ---")
+    detector.reset_state()
+    triggered_history.clear()
+
+    # Enable mute
+    detector.set_muted(True)
+    assert detector.is_muted is True
+
+    # While muted, audio detection/speech must be completely ignored
+    detector._handle_detected_text("hier")
+    assert detector.pending_keyword is None, "When muted, pending keyword must remain None!"
+    detector._check_debounce(now=time.monotonic() + 1.0)
+    assert len(triggered_history) == 0, "When muted, no keyword must trigger!"
+
+    # Simulate callback behavior while muted
+    fake_frame = np.ones(1600, dtype=np.int16).tobytes()
+    detector._audio_callback(fake_frame, 1600, {}, 0)
+    assert detector.audio_queue.empty(), "When muted, audio callback must not queue audio frames!"
+
+    # Unmute
+    detector.set_muted(False)
+    assert detector.is_muted is False
+
+    # After unmuting, detection resumes normally
+    detector._handle_detected_text("hier")
+    assert detector.pending_keyword == ("hier", "Hier")
+    t3 = detector.last_update_time
+    detector._check_debounce(now=t3 + 0.55)
+    assert len(triggered_history) == 1 and triggered_history[-1][1] == "Hier", "After unmuting, 'Hier' must trigger!"
+    print("[PASS] Mute correctly prevents detection and unmuting resumes normal operation.")
 
     print("\n==================================================")
     print("ALL SIMULATION TESTS PASSED SUCCESSFULLY!")

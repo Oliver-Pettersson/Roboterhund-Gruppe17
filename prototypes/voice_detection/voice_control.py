@@ -3,7 +3,7 @@
 Voice Recognition Demo & State Controller for Robot Dog (Gruppe 17)
 Engine: Vosk (Kaldi Offline German Speech Recognizer)
 Language: German
-Keywords: "Hier", "Sitz", "Platz", "Auf", "Such"
+Keywords: "Hier", "Sitz", "Platz", "Auf", "Such", "Brav"
 
 Behavior:
 - Direct demo mode: recognizes any of the 5 keywords immediately without waiting window.
@@ -53,6 +53,14 @@ CONFIG = {
     "silence_hangover_chunks": 4,   # Keep classifying for ~400ms of trailing audio after speech drops
     "pre_roll_chunks": 2,           # Keep ~200ms pre-trigger audio to prevent clipping word onsets
 
+    # State debounce settings:
+    # Only update state after no updates for 0.5s to avoid multiple state updates while speaking
+    "state_debounce_seconds": 0.5,
+
+    # Mute setting:
+    # When True, microphone input and noise detection are completely muted
+    "is_muted": False,
+
     # Vosk Model settings
     "model_dir": Path(__file__).parent / "models",
     "model_name": "vosk-model-small-de-0.15",
@@ -65,6 +73,7 @@ CONFIG = {
         "platz": "Platz",
         "auf": "Auf",
         "such": "Such",
+        "brav": "Brav",
     },
 }
 
@@ -122,16 +131,26 @@ class VoiceDetector:
         on_triggered: Optional[Callable[[str, str], None]] = None,
         on_ignored_repeat: Optional[Callable[[str], None]] = None,
         on_volume_update: Optional[Callable[[float, bool, float], None]] = None,
+        on_pending: Optional[Callable[[str, str], None]] = None,
     ) -> None:
         self.cfg = config
         self.on_triggered = on_triggered
         self.on_ignored_repeat = on_ignored_repeat
         self.on_volume_update = on_volume_update
+        self.on_pending = on_pending
 
         # Noise filter parameters
         self.volume_threshold = float(self.cfg.get("volume_threshold", 750.0))
         self.silence_hangover = int(self.cfg.get("silence_hangover_chunks", 4))
         self.pre_roll_chunks = int(self.cfg.get("pre_roll_chunks", 2))
+
+        # State debounce parameters (0.5s stabilization window)
+        self.debounce_seconds = float(self.cfg.get("state_debounce_seconds", 0.5))
+        self.pending_keyword: Optional[tuple[str, str]] = None  # (tok, action_name)
+        self.last_update_time: float = 0.0
+
+        # Mute state: when True, microphone frames are ignored and recognition is disabled
+        self.is_muted: bool = bool(self.cfg.get("is_muted", False))
 
         self.last_triggered_word: Optional[str] = None
         self.robot_state = "IDLE"
@@ -149,6 +168,15 @@ class VoiceDetector:
     def set_volume_threshold(self, threshold: float) -> None:
         """Dynamically update the noise filter RMS volume threshold."""
         self.volume_threshold = max(0.0, float(threshold))
+
+    def set_muted(self, muted: bool) -> None:
+        """Enable or disable mute state. When muted, no audio is classified or processed."""
+        self.is_muted = bool(muted)
+        if self.is_muted:
+            self.pending_keyword = None
+            self.last_update_time = 0.0
+            if self.rec:
+                self.rec.Reset()
 
     def _ensure_model_exists(self) -> Path:
         """Verify the German Vosk model exists; download and extract automatically if missing."""
@@ -199,6 +227,8 @@ class VoiceDetector:
 
     def _audio_callback(self, in_data: bytes, frame_count: int, time_info: dict, status: int):
         """Hardware PyAudio stream callback."""
+        if self.is_muted:
+            return (None, pyaudio.paContinue)
         if status & pyaudio.paInputOverflow:
             if self.audio_queue.full():
                 try:
@@ -252,13 +282,21 @@ class VoiceDetector:
             raise RuntimeError(f"Failed to open microphone stream: {exc}") from exc
 
     def reset_state(self) -> None:
-        """Clear the last triggered word so any word can trigger next."""
+        """Clear the last triggered word and any pending debounced candidate."""
         self.last_triggered_word = None
+        self.pending_keyword = None
+        self.last_update_time = 0.0
         if self.rec:
             self.rec.Reset()
 
     def _handle_detected_text(self, detected_text: str) -> None:
-        """Parse recognized text, filter [unk], and handle de-duplication."""
+        """
+        Parse recognized text and update candidate keyword for debounced state transition.
+        State is NOT updated immediately; it stabilizes for debounce_seconds (0.5s) of no updates.
+        """
+        if self.is_muted:
+            return
+
         if not detected_text or detected_text == "[unk]":
             return
 
@@ -266,20 +304,50 @@ class VoiceDetector:
         if not tokens:
             return
 
+        now = time.monotonic()
         for tok in tokens:
             if tok in self.cfg["keywords"]:
                 action_name = self.cfg["keywords"][tok]
 
-                # DE-DUPLICATION RULE:
-                # Repeated uses do not re-trigger until a different command is given!
-                if tok == self.last_triggered_word:
-                    if self.on_ignored_repeat:
-                        self.on_ignored_repeat(action_name)
-                    # Reset decoder buffer so it does not loop
-                    self.rec.Reset()
-                    break
+                # Update candidate keyword and reset 0.5s stabilization window
+                self.pending_keyword = (tok, action_name)
+                self.last_update_time = now
 
-                # New distinct word detected -> TRIGGER!
+                if self.on_pending:
+                    self.on_pending(tok, action_name)
+
+                # Do NOT trigger or reset decoder immediately while speaking!
+                # State will only update after 0.5s without any new updates.
+                break
+
+    def _check_debounce(self, now: Optional[float] = None) -> None:
+        """
+        Commit pending candidate keyword only after no updates have occurred
+        for debounce_seconds (0.5s). Prevents multiple state transitions while speaking.
+        """
+        if self.is_muted:
+            self.pending_keyword = None
+            return
+
+        if self.pending_keyword is None:
+            return
+
+        if now is None:
+            now = time.monotonic()
+
+        if (now - self.last_update_time) >= self.debounce_seconds:
+            tok, action_name = self.pending_keyword
+            self.pending_keyword = None
+
+            # DE-DUPLICATION RULE:
+            # Repeated uses do not re-trigger until a different command is given!
+            if tok == self.last_triggered_word:
+                if self.on_ignored_repeat:
+                    self.on_ignored_repeat(action_name)
+                # Reset decoder buffer so it does not loop
+                self.rec.Reset()
+            else:
+                # State updates ONLY now after 0.5s of stability!
                 self.last_triggered_word = tok
                 self.rec.Reset()
 
@@ -288,12 +356,12 @@ class VoiceDetector:
 
                 if self.on_triggered:
                     self.on_triggered(tok, action_name)
-                break
 
     def process_loop(self) -> None:
         """
-        Continuous audio decoding loop with RMS volume noise gate.
-        Only feeds audio to Vosk when the input volume reaches or exceeds the threshold.
+        Continuous audio decoding loop with RMS volume noise gate and state debounce.
+        Only feeds audio to Vosk when input volume reaches or exceeds the threshold,
+        and only updates state after 0.5s without updates.
         """
         self.start_stream()
 
@@ -302,9 +370,36 @@ class VoiceDetector:
         silence_chunks = 0
 
         while self.is_running:
+            if self.is_muted:
+                speech_active = False
+                silence_chunks = 0
+                pre_roll.clear()
+                self.pending_keyword = None
+
+                # Drain queue so frames recorded before or during transition don't linger
+                try:
+                    while not self.audio_queue.empty():
+                        self.audio_queue.get_nowait()
+                except Exception:
+                    pass
+
+                if self.on_volume_update:
+                    try:
+                        self.on_volume_update(0.0, False, self.volume_threshold, True)
+                    except TypeError:
+                        try:
+                            self.on_volume_update(0.0, False, self.volume_threshold)
+                        except TypeError:
+                            self.on_volume_update(0.0)
+
+                time.sleep(0.05)
+                continue
+            self._check_debounce(time.monotonic())
+
             try:
                 raw_bytes = self.audio_queue.get(timeout=0.05)
             except queue.Empty:
+                self._check_debounce(time.monotonic())
                 continue
 
             # Compute RMS volume level of this 100ms frame
@@ -342,12 +437,16 @@ class VoiceDetector:
             # Notify volume meter listeners
             if self.on_volume_update:
                 try:
-                    self.on_volume_update(rms, is_gate_open, self.volume_threshold)
+                    self.on_volume_update(rms, is_gate_open, self.volume_threshold, self.is_muted)
                 except TypeError:
-                    self.on_volume_update(rms)
+                    try:
+                        self.on_volume_update(rms, is_gate_open, self.volume_threshold)
+                    except TypeError:
+                        self.on_volume_update(rms)
 
             # If input is below threshold and not in hangover window, SKIP CLASSIFICATION!
             if not is_gate_open:
+                self._check_debounce(time.monotonic())
                 continue
 
             # Feed active frame to recognizer
@@ -360,6 +459,7 @@ class VoiceDetector:
                 detected_text = part.get("partial", "")
 
             self._handle_detected_text(detected_text)
+            self._check_debounce(time.monotonic())
 
     def stop(self) -> None:
         """Clean up audio streams."""
@@ -391,8 +491,8 @@ def launch_gui(config: dict):
 
     root = tk.Tk()
     root.title("Roboterhund Gruppe 17 - Voice Control Demo")
-    root.geometry("640x740")
-    root.minsize(580, 640)
+    root.geometry("640x780")
+    root.minsize(580, 680)
     root.configure(bg="#0F172A")  # Tailwind slate-900
 
     # Thread-safe event communication queue
@@ -405,14 +505,18 @@ def launch_gui(config: dict):
     def on_ignored_repeat_cb(action: str):
         gui_queue.put(("IGNORED", action, time.strftime("%H:%M:%S")))
 
-    def on_volume_update_cb(rms: float, gate_open: bool, thresh: float):
-        gui_queue.put(("VOLUME", rms, gate_open, thresh))
+    def on_volume_update_cb(rms: float, gate_open: bool, thresh: float, is_muted: bool = False):
+        gui_queue.put(("VOLUME", rms, gate_open, thresh, is_muted))
+
+    def on_pending_cb(tok: str, action: str):
+        gui_queue.put(("PENDING", action))
 
     detector = VoiceDetector(
         config,
         on_triggered=on_triggered_cb,
         on_ignored_repeat=on_ignored_repeat_cb,
         on_volume_update=on_volume_update_cb,
+        on_pending=on_pending_cb,
     )
 
     # ------------------ STYLES & LAYOUT ------------------
@@ -492,7 +596,7 @@ def launch_gui(config: dict):
 
     status_sub = tk.Label(
         hero_frame,
-        text="Say any keyword: Hier, Sitz, Platz, Auf, Such",
+        text="Say any keyword: Hier, Sitz, Platz, Auf, Such, Brav",
         font=("Segoe UI", 10),
         fg="#CBD5E1",
         bg="#1E293B",
@@ -508,16 +612,16 @@ def launch_gui(config: dict):
         box = tk.Label(
             badge_container,
             text=kw_name.upper(),
-            font=("Segoe UI", 11, "bold"),
+            font=("Segoe UI", 10, "bold"),
             fg="#64748B",
             bg="#1E293B",
             relief="flat",
-            padx=12,
+            padx=8,
             pady=8,
             highlightthickness=1,
             highlightbackground="#334155",
         )
-        box.pack(side="left", expand=True, fill="x", padx=4)
+        box.pack(side="left", expand=True, fill="x", padx=3)
         badge_labels[kw_name] = box
 
     # Rule Explanation Banner
@@ -565,7 +669,7 @@ def launch_gui(config: dict):
 
     # Threshold slider controls
     slider_row = tk.Frame(filter_card, bg="#1E293B")
-    slider_row.pack(fill="x", padx=14, pady=(4, 10))
+    slider_row.pack(fill="x", padx=14, pady=(4, 4))
 
     slider_lbl = tk.Label(
         slider_row,
@@ -610,6 +714,114 @@ def launch_gui(config: dict):
     thresh_scale.set(int(detector.volume_threshold))
     thresh_scale.pack(side="left", fill="x", expand=True)
 
+    log_listbox = None
+
+    # Mute slider controls row
+    mute_row = tk.Frame(filter_card, bg="#1E293B")
+    mute_row.pack(fill="x", padx=14, pady=(2, 10))
+
+    mute_lbl = tk.Label(
+        mute_row,
+        text="Microphone Mute:",
+        font=("Segoe UI", 9),
+        fg="#94A3B8",
+        bg="#1E293B",
+    )
+    mute_lbl.pack(side="left")
+
+    mute_val_lbl = tk.Label(
+        mute_row,
+        text="MUTED" if detector.is_muted else "UNMUTED",
+        font=("Segoe UI", 9, "bold"),
+        fg="#EF4444" if detector.is_muted else "#10B981",
+        bg="#1E293B",
+        width=10,
+        anchor="w",
+    )
+    mute_val_lbl.pack(side="left", padx=(6, 8))
+
+    mute_left_lbl = tk.Label(
+        mute_row,
+        text="🔊 Active (0)",
+        font=("Segoe UI", 8),
+        fg="#10B981",
+        bg="#1E293B",
+    )
+    mute_left_lbl.pack(side="left", padx=(0, 4))
+
+    def apply_mute_state(is_muted: bool, log_event: bool = True):
+        detector.set_muted(is_muted)
+        if is_muted:
+            mute_val_lbl.config(text="MUTED", fg="#EF4444")
+            mute_btn.config(text="Unmute", bg="#10B981", activebackground="#059669")
+            gate_badge.config(text="🔇 MUTED", bg="#7F1D1D", fg="#FCA5A5")
+            status_sub.config(
+                text="🔇 Mikrofon stummgeschaltet - Keine Erkennung aktiv",
+                fg="#F87171",
+            )
+            if log_event and log_listbox is not None:
+                log_listbox.insert(0, f"[{time.strftime('%H:%M:%S')}] 🔇 Mikrofon stummgeschaltet (Muted)")
+        else:
+            mute_val_lbl.config(text="UNMUTED", fg="#10B981")
+            mute_btn.config(text="Mute", bg="#EF4444", activebackground="#DC2626")
+            gate_badge.config(text="○ NOISE FILTERED", bg="#334155", fg="#94A3B8")
+            status_sub.config(
+                text="Say any keyword: Hier, Sitz, Platz, Auf, Such, Brav",
+                fg="#CBD5E1",
+            )
+            if log_event and log_listbox is not None:
+                log_listbox.insert(0, f"[{time.strftime('%H:%M:%S')}] 🔊 Mikrofon aktiv (Unmuted)")
+
+    def on_mute_slider_change(val_str):
+        is_muted = (int(float(val_str)) == 1)
+        apply_mute_state(is_muted, log_event=True)
+
+    mute_scale = tk.Scale(
+        mute_row,
+        from_=0,
+        to=1,
+        orient="horizontal",
+        resolution=1,
+        showvalue=False,
+        bg="#1E293B",
+        fg="#F1F5F9",
+        troughcolor="#0F172A",
+        activebackground="#EF4444",
+        highlightthickness=0,
+        bd=0,
+        command=on_mute_slider_change,
+    )
+    mute_scale.set(1 if detector.is_muted else 0)
+    mute_scale.pack(side="left", fill="x", expand=True)
+
+    mute_right_lbl = tk.Label(
+        mute_row,
+        text="🔇 Muted (1)",
+        font=("Segoe UI", 8),
+        fg="#EF4444",
+        bg="#1E293B",
+    )
+    mute_right_lbl.pack(side="left", padx=(4, 10))
+
+    def on_mute_btn_toggle():
+        new_state = not detector.is_muted
+        mute_scale.set(1 if new_state else 0)
+
+    mute_btn = tk.Button(
+        mute_row,
+        text="Unmute" if detector.is_muted else "Mute",
+        font=("Segoe UI", 8, "bold"),
+        bg="#10B981" if detector.is_muted else "#EF4444",
+        fg="#FFFFFF",
+        activebackground="#059669" if detector.is_muted else "#DC2626",
+        activeforeground="#FFFFFF",
+        bd=0,
+        padx=10,
+        pady=3,
+        command=on_mute_btn_toggle,
+    )
+    mute_btn.pack(side="right")
+
     # Command History / Event Log
     log_frame = tk.Frame(root, bg="#1E293B", highlightthickness=1, highlightbackground="#334155")
     log_frame.pack(fill="both", expand=True, padx=24, pady=(6, 10))
@@ -633,6 +845,9 @@ def launch_gui(config: dict):
         bd=0,
     )
     log_listbox.pack(fill="both", expand=True, padx=12, pady=(0, 8))
+
+    if detector.is_muted:
+        apply_mute_state(True, log_event=False)
 
     # Bottom Button Controls
     btn_frame = tk.Frame(root, bg="#0F172A")
@@ -705,6 +920,13 @@ def launch_gui(config: dict):
                 log_entry = f"[{t_str}] >>> TRIGGER: {action_name.upper()} <<<"
                 log_listbox.insert(0, log_entry)
 
+            elif ev_type == "PENDING":
+                _, action_name = ev
+                status_sub.config(
+                    text=f"Erkannt: '{action_name}'... (stabilisiere 0.5s)",
+                    fg="#38BDF8",  # Sky blue
+                )
+
             elif ev_type == "IGNORED":
                 _, action_name, t_str = ev
                 status_sub.config(
@@ -715,7 +937,11 @@ def launch_gui(config: dict):
                 log_listbox.insert(0, log_entry)
 
             elif ev_type == "VOLUME":
-                _, rms, gate_open, thresh = ev
+                if len(ev) >= 5:
+                    _, rms, gate_open, thresh, is_muted = ev[:5]
+                else:
+                    _, rms, gate_open, thresh = ev[:4]
+                    is_muted = detector.is_muted
                 canvas_w = vol_canvas.winfo_width()
                 if canvas_w <= 1:
                     canvas_w = 540
@@ -729,7 +955,16 @@ def launch_gui(config: dict):
                 vol_canvas.coords(thresh_line, thresh_x, 0, thresh_x, 14)
 
                 # Update volume bar color and gate badge
-                if gate_open:
+                if is_muted:
+                    bar_color = "#334155"
+                    gate_badge.config(
+                        text="🔇 MUTED",
+                        bg="#7F1D1D",
+                        fg="#FCA5A5",
+                    )
+                    vol_canvas.coords(vol_rect, 0, 0, 0, 14)
+                    vol_canvas.itemconfig(vol_rect, fill=bar_color)
+                elif gate_open:
                     bar_color = "#10B981"  # Emerald green (active speech)
                     gate_badge.config(
                         text="● CLASSIFYING (Speech)",
@@ -809,11 +1044,14 @@ def launch_gui(config: dict):
 def run_headless(config: dict):
     """Run in terminal mode without GUI."""
     thresh = config.get("volume_threshold", 750.0)
+    debounce_sec = config.get("state_debounce_seconds", 0.5)
     print("============================================================")
     print(" HSLU PREN - Roboterhund Gruppe 17 (Voice Control Demo)")
     print(" Mode: Headless Console")
     print(f" Noise Filter: Active (Volume Threshold = {thresh:.0f} RMS)")
-    print(" Commands: 'Hier', 'Sitz', 'Platz', 'Auf', 'Such'")
+    print(f" State Debounce: Active ({debounce_sec:.1f}s stabilization window)")
+    print(f" Mute Status: {'MUTED (Noise detection paused)' if config.get('is_muted', False) else 'ACTIVE (Listening)'}")
+    print(" Commands: 'Hier', 'Sitz', 'Platz', 'Auf', 'Such', 'Brav'")
     print(" Rule: Repeated words do not re-trigger until a different word is spoken.")
     print("============================================================\n")
 
@@ -825,10 +1063,16 @@ def run_headless(config: dict):
         t_str = time.strftime("%H:%M:%S")
         print(f"  [{t_str}] [IGNORED] Repeated '{action.upper()}' (say a different word to switch)", flush=True)
 
+    def on_pending_cb(tok: str, action: str):
+        if config.get("debug", False):
+            t_str = time.strftime("%H:%M:%S")
+            print(f"  [{t_str}] [PENDING] Detected '{action.upper()}' (waiting 0.5s for speech to settle)...", flush=True)
+
     detector = VoiceDetector(
         config,
         on_triggered=on_triggered_cb,
         on_ignored_repeat=on_ignored_repeat_cb,
+        on_pending=on_pending_cb,
     )
 
     def on_state_received(payload: dict):
@@ -893,9 +1137,22 @@ def main():
         help="RMS volume threshold to filter ambient noise before classification (default: 750.0).",
     )
     parser.add_argument(
+        "--debounce",
+        "-d",
+        type=float,
+        default=None,
+        help="Debounce duration in seconds before updating state (default: 0.5).",
+    )
+    parser.add_argument(
         "--headless",
         action="store_true",
         help="Run in console mode without launching the graphical dashboard.",
+    )
+
+    parser.add_argument(
+        "--mute",
+        action="store_true",
+        help="Start voice control in muted state (noise detection paused).",
     )
 
     args = parser.parse_args()
@@ -909,6 +1166,10 @@ def main():
         config["input_device_index"] = args.device_index
     if args.volume_threshold is not None:
         config["volume_threshold"] = args.volume_threshold
+    if args.debounce is not None:
+        config["state_debounce_seconds"] = args.debounce
+    if args.mute:
+        config["is_muted"] = True
 
     if args.headless:
         run_headless(config)

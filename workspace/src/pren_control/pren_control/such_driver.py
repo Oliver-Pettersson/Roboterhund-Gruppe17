@@ -212,6 +212,10 @@ class SuchDriver(Node):
             self.get_logger().info("🐕 Befehl «HIER»: Roboter richtet Aufmerksamkeit auf Schiedsrichter.")
             self._publish_status_feedback("HIER: Roboter aufmerksam")
 
+        elif cmd_str == "BRAV":
+            self.get_logger().info("🐕 Befehl «BRAV»: Roboter freut sich und signalisiert Lob.")
+            self._publish_status_feedback("BRAV: Roboter gelobt")
+
         elif cmd_str == "STOP":
             self.get_logger().info("⏹️ Roboter gestoppt.")
             self.transition_to(SearchState.IDLE)
