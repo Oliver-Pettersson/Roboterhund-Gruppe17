@@ -64,9 +64,14 @@ class SearchParameters:
     contact_confirmations: int = 3         # so viele Messwerte in Folge muessen das bestaetigen
     bone_lost_timeout_s: float = 1.5       # so lange darf der Knochen beim Anfahren fehlen
     celebrate_duration_s: float = 2.2
-    home_tolerance_m: float = 0.15
+    home_tolerance_m: float = 0.025
+    home_approach_distance_m: float = 0.65
+    home_approach_tolerance_m: float = 0.08
+    home_final_turn_in_place_rad: float = math.radians(15.0)
+    home_min_speed: float = 0.05
+    home_stop_offset_m: float = 0.0
     turn_tolerance_rad: float = math.radians(5.0)
-    face_referee_tolerance_rad: float = math.radians(10.0)
+    face_referee_tolerance_rad: float = math.radians(3.0)
     return_turn_in_place_rad: float = math.radians(25.0)
 
 
@@ -86,6 +91,17 @@ class SearchMission:
         self._start_pose = start_pose
         # Der Hund steht mit Blick zum Schiedsrichter, der Suchbereich liegt hinter ihm.
         self._search_heading = normalize_angle(start_pose.yaw + math.pi)
+        self._home_target_pose = Pose2D(
+            x=start_pose.x + params.home_stop_offset_m * math.cos(start_pose.yaw),
+            y=start_pose.y + params.home_stop_offset_m * math.sin(start_pose.yaw),
+            yaw=start_pose.yaw,
+        )
+        self._home_staging_pose = Pose2D(
+            x=start_pose.x + params.home_approach_distance_m * math.cos(self._search_heading),
+            y=start_pose.y + params.home_approach_distance_m * math.sin(self._search_heading),
+            yaw=start_pose.yaw,
+        )
+        self._home_stage_reached = False
         self._phase = SearchPhase.TURN_TO_SEARCH_AREA
         self._phase_started_at = now
         self._bone_last_seen_at = now
@@ -178,20 +194,40 @@ class SearchMission:
         return STOP
 
     def _return_home(self, pose: Pose2D, bone: BoneObservation, now: float) -> Velocity:
-        distance_home = pose.distance_to(self._start_pose)
+        if not self._home_stage_reached:
+            dist_stage = pose.distance_to(self._home_staging_pose)
+            if (dist_stage <= self._params.home_approach_tolerance_m
+                    or self._distance_into_search_area(pose)
+                    <= self._params.home_approach_distance_m):
+                self._home_stage_reached = True
+            else:
+                heading_stage = pose.heading_to(self._home_staging_pose)
+                heading_error = normalize_angle(heading_stage - pose.yaw)
+                if abs(heading_error) > self._params.return_turn_in_place_rad:
+                    return Velocity(angular=turn_towards(
+                        pose.yaw, heading_stage, 3.0, self._params.max_turn_rate))
+                speed = min(self._params.return_speed, max(0.18, 0.8 * dist_stage + 0.12))
+                return Velocity(
+                    linear=speed,
+                    angular=turn_towards(pose.yaw, heading_stage, 3.0, self._params.max_turn_rate),
+                )
+
+        distance_home = pose.distance_to(self._home_target_pose)
         if distance_home <= self._params.home_tolerance_m:
             self._enter(SearchPhase.FACE_REFEREE, now)
             return STOP
 
-        heading_home = pose.heading_to(self._start_pose)
+        heading_home = pose.heading_to(self._home_target_pose)
         heading_error = normalize_angle(heading_home - pose.yaw)
-        if abs(heading_error) > self._params.return_turn_in_place_rad:
-            return Velocity(angular=turn_towards(pose.yaw, heading_home, 3.0,
-                                                 self._params.max_turn_rate))
+        if abs(heading_error) > self._params.home_final_turn_in_place_rad:
+            return Velocity(angular=turn_towards(
+                pose.yaw, heading_home, 3.0, self._params.max_turn_rate))
 
-        speed = min(self._params.return_speed,
-                    max(self._params.approach_min_speed, 0.5 * distance_home + 0.10))
-        return Velocity(linear=speed, angular=turn_towards(pose.yaw, heading_home, 2.5, 1.5))
+        speed = min(
+            self._params.return_speed,
+            max(self._params.home_min_speed, 0.7 * distance_home + 0.03),
+        ) * max(0.0, math.cos(heading_error))
+        return Velocity(linear=speed, angular=turn_towards(pose.yaw, heading_home, 3.5, 1.5))
 
     def _face_referee(self, pose: Pose2D, bone: BoneObservation, now: float) -> Velocity:
         referee_heading = self._start_pose.yaw

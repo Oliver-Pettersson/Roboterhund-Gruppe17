@@ -205,7 +205,6 @@ class SimulationCheck(Node):
         done = self.wait_until(lambda: DogSignal.MISSION_COMPLETE in self.signals, timeout)
         duration = time.monotonic() - started
         barks = self.signals.count(DogSignal.BARK)
-        home = math.hypot(*self.position)
         # Ende sitzend mit Ton (Anforderung 5.8), danach keine Sperre mehr.
         sitting = self.wait_until(
             lambda: (self.posture == Posture.SIT
@@ -214,11 +213,16 @@ class SimulationCheck(Node):
                      and self._joints_match({'vl_oberschenkel': 0.0, 'hl_oberschenkel': -0.592})),
             3.5,
         )
+        x, y = self.position
+        yaw_err = math.atan2(math.sin(self.yaw - math.pi), math.cos(self.yaw - math.pi))
+        in_box = (abs(x) <= 0.07 and abs(y) <= 0.025
+                  and abs(yaw_err) <= math.radians(6.0))
         finals = self.signals.count(DogSignal.MISSION_COMPLETE)
         self.record(f'SUCH Lauf {run}',
-                    busy and locked and done and barks == 1 and home < 0.25 and sitting
+                    busy and locked and done and barks == 1 and in_box and sitting
                     and finals == 1,
-                    f'({duration:.1f} s, {barks}x gebellt, {home:.2f} m vom Start, '
+                    f'({duration:.1f} s, {barks}x gebellt, pos=({x:+.3f},{y:+.3f}) m, '
+                    f'yaw_err={math.degrees(yaw_err):+.1f} deg, '
                     f'{"sitzt" if sitting else "sitzt NICHT"}, {finals}x Abschlusston, '
                     f'Sperre {"aktiv" if locked else "FEHLT"})')
 

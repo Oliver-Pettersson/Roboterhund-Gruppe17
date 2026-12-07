@@ -13,6 +13,7 @@ dog_behavior:
       contact_distance_m: 0.32    # ab diesem Abstand gilt der Knochen als erreicht
       search_area_length_m: 4.6   # danach ohne Fund zurueck
       celebrate_duration_s: 2.2
+      home_stop_offset_m: 0.03    # Ausgleich fuer die Rueckwaertsbewegung beim Sitzen
     come_here:
       distance_m: 0.5             # HIER: so weit faehrt der Hund auf die Person zu
       speed: 0.2

@@ -12,7 +12,7 @@ from pren_simulation.dog_posture import LEG_NAMES, LEG_PARTS
 
 START_TRANSLATION = [0.0, 0.0, 0.2117]
 START_ROTATION = [0.0, 0.0, 1.0, math.pi]   # Blick zum Schiedsrichter
-BONE_HEIGHT_M = 0.025
+BONE_HEIGHT_M = 0.030473
 POSTURE_SENSOR_JOINTS = (
     'vl_oberschenkel',
     'hl_oberschenkel',

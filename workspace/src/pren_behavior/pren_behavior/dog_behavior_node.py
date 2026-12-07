@@ -89,6 +89,8 @@ class DogBehaviorNode(Node):
                                search_defaults.search_area_length_m)
         self.declare_parameter('search.celebrate_duration_s',
                                search_defaults.celebrate_duration_s)
+        self.declare_parameter('search.home_stop_offset_m',
+                               search_defaults.home_stop_offset_m)
         self.declare_parameter('come_here.distance_m', come_defaults.distance_m)
         self.declare_parameter('come_here.speed', come_defaults.speed)
 
@@ -103,6 +105,7 @@ class DogBehaviorNode(Node):
                 contact_distance_m=value('search.contact_distance_m'),
                 search_area_length_m=value('search.search_area_length_m'),
                 celebrate_duration_s=value('search.celebrate_duration_s'),
+                home_stop_offset_m=value('search.home_stop_offset_m'),
             ),
             come_here=ComeHereParameters(
                 distance_m=value('come_here.distance_m'),

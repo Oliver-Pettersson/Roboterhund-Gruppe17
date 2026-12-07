@@ -109,3 +109,13 @@ def test_respects_speed_limits_during_whole_mission():
         assert abs(step.velocity.angular) <= params.max_turn_rate
         world.drive(step.velocity, DT)
         now += DT
+
+
+def test_returns_centered_and_aligned_inside_start_box_from_off_axis_bone():
+    world = SimulatedWorld(bone_x=3.5, bone_y=0.7)
+
+    mission, _, _ = run_mission(world)
+
+    assert mission.is_finished
+    assert world.pose.distance_to(START_POSE) <= 0.03
+    assert abs(normalize_angle(world.pose.yaw - START_POSE.yaw)) <= math.radians(3.5)
