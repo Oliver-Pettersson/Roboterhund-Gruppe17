@@ -26,10 +26,13 @@ class GestureCommandDetector:
         self._find_hands = find_hands
         self._debouncer = debouncer
         self.last_result: GestureResult = NO_GESTURE
+        self.last_hands: List[Sequence] = []
 
     def process(self, bgr_image: np.ndarray, now: float) -> Optional[Command]:
         """Verarbeitet ein Bild. Gibt einen neu bestaetigten Befehl zurueck."""
-        results = [classify_hand(hand) for hand in self._find_hands(bgr_image)]
+        hands = self._find_hands(bgr_image)
+        self.last_hands = hands
+        results = [classify_hand(hand) for hand in hands]
         # Bei mehreren Haenden zaehlt die sicherste Geste.
         self.last_result = max(results, key=lambda r: r.confidence, default=NO_GESTURE)
         confirmed = self._debouncer.update(self.last_result.gesture, now)

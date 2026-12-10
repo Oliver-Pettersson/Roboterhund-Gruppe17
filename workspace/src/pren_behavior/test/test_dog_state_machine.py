@@ -1,5 +1,7 @@
 """Tests fuer die Reaktion des Hundes auf Befehle."""
 
+import math
+
 from pren_behavior.commands import Command, CommandSource, is_allowed
 from pren_behavior.dog_state_machine import (
     BehaviorParameters,
@@ -8,7 +10,7 @@ from pren_behavior.dog_state_machine import (
     DogStateMachine,
     Posture,
 )
-from pren_behavior.motion import NO_BONE, STOP
+from pren_behavior.motion import NO_BONE, normalize_angle, STOP
 import pytest
 
 from simulated_world import SimulatedWorld, START_POSE
@@ -225,6 +227,24 @@ def test_activity_describes_search_phase():
     machine.update(START_POSE, NO_BONE, 0.0)
 
     assert machine.activity == 'Zum Suchbereich drehen'
+
+
+def test_search_after_hier_returns_to_start_square():
+    machine = DogStateMachine()
+    world = SimulatedWorld(bone_x=3.0, bone_y=0.2)
+
+    machine.handle_command(Command.HIER, VOICE)
+    run(machine, world, seconds=5.0)
+    assert world.pose.distance_to(START_POSE) >= 0.4
+
+    machine.handle_command(Command.SUCH, VOICE)
+    signals = run(machine, world, seconds=60.0, start=5.0)
+
+    assert DogSignal.BARK in signals
+    assert DogSignal.MISSION_COMPLETE in signals
+    assert machine.state is DogState.SITTING
+    assert world.pose.distance_to(START_POSE) <= 0.03
+    assert abs(normalize_angle(world.pose.yaw - START_POSE.yaw)) < math.radians(3.5)
 
 
 # ----------------------------------------------------------------- Reset

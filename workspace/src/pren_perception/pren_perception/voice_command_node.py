@@ -30,7 +30,7 @@ from pren_perception.voice.voice_command_detector import VoiceCommandDetector
 from pren_perception.voice.vosk_recognizer import VoskRecognizer
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Float32
+from std_msgs.msg import Bool, Float32
 
 SAMPLE_RATE = 16000
 CHUNK_SAMPLES = 1600   # 100 ms
@@ -68,6 +68,11 @@ class VoiceCommandNode(Node):
 
         self._command_pub = self.create_publisher(DogCommand, '/pren/dog_command', 10)
         self._level_pub = self.create_publisher(Float32, '/pren/voice/level', 10)
+        self._lock = threading.Lock()
+        self._muted = False
+
+        self.create_subscription(Bool, '/pren/voice/mute', self._on_mute, 10)
+        self.create_subscription(Float32, '/pren/voice/threshold', self._on_threshold, 10)
 
         self._running = True
         self._microphone.start()
@@ -76,13 +81,33 @@ class VoiceCommandNode(Node):
         self.get_logger().info(
             f'Hoere auf {self._microphone.device_name}: {", ".join(VOICE_KEYWORDS)}')
 
+    def _on_mute(self, msg: Bool) -> None:
+        muted = bool(msg.data)
+        with self._lock:
+            self._muted = muted
+            if muted:
+                self._detector.reset()
+        self.get_logger().info('Mikrofon stummgeschaltet.' if muted else 'Mikrofon aktiv.')
+
+    def _on_threshold(self, msg: Float32) -> None:
+        with self._lock:
+            self._detector.set_threshold(msg.data)
+            threshold = self._detector.threshold
+        self.get_logger().info(f'Rauschfilter-Schwelle auf {threshold:.0f} gesetzt.')
+
     def _listen(self) -> None:
         while self._running and rclpy.ok():
             chunk = self._microphone.read(timeout_s=0.1)
             if chunk is None:
                 continue
-            command = self._detector.process(chunk, time.monotonic())
-            self._level_pub.publish(Float32(data=self._detector.last_level))
+            with self._lock:
+                if self._muted:
+                    level = 0.0
+                    command = None
+                else:
+                    command = self._detector.process(chunk, time.monotonic())
+                    level = self._detector.last_level
+            self._level_pub.publish(Float32(data=level))
             if command is not None:
                 self._publish(command)
 

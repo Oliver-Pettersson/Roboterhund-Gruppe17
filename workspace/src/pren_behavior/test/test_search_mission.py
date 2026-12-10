@@ -16,9 +16,10 @@ from simulated_world import SimulatedWorld, START_POSE
 DT = 0.05
 
 
-def run_mission(world: SimulatedWorld, params=SearchParameters(), max_seconds=120.0):
+def run_mission(world: SimulatedWorld, params=SearchParameters(), max_seconds=120.0,
+                home_pose=None):
     """Faehrt die Suche in der Welt durch und sammelt Phasen und Ereignisse."""
-    mission = SearchMission(world.pose, 0.0, params)
+    mission = SearchMission(world.pose, 0.0, params, home_pose=home_pose)
     phases, events = [mission.phase], []
     now = 0.0
     while not mission.is_finished and now < max_seconds:
@@ -118,4 +119,15 @@ def test_returns_centered_and_aligned_inside_start_box_from_off_axis_bone():
 
     assert mission.is_finished
     assert world.pose.distance_to(START_POSE) <= 0.03
+
+
+def test_returns_to_start_square_when_started_away_from_home():
+    world = SimulatedWorld(bone_x=3.0, bone_y=0.3)
+    world.pose = Pose2D(-0.5, 0.25, math.pi)
+
+    mission, _, _ = run_mission(world, home_pose=START_POSE)
+
+    assert mission.is_finished
+    assert world.pose.distance_to(START_POSE) <= 0.03
+    assert abs(normalize_angle(world.pose.yaw - START_POSE.yaw)) < math.radians(3.5)
     assert abs(normalize_angle(world.pose.yaw - START_POSE.yaw)) <= math.radians(3.5)

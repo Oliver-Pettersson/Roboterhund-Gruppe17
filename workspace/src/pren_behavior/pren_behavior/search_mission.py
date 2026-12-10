@@ -16,7 +16,7 @@ Ablauf:
 from dataclasses import dataclass
 from enum import Enum
 import math
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
 from pren_behavior.motion import (
     BoneObservation,
@@ -86,20 +86,27 @@ class SearchStep:
 class SearchMission:
     """Fuehrt eine einzelne Suche vom Startfeld bis zur Rueckkehr aus."""
 
-    def __init__(self, start_pose: Pose2D, now: float, params: SearchParameters):
+    def __init__(
+        self,
+        start_pose: Pose2D,
+        now: float,
+        params: SearchParameters,
+        home_pose: Optional[Pose2D] = None,
+    ):
         self._params = params
-        self._start_pose = start_pose
+        home = home_pose if home_pose is not None else start_pose
+        self._start_pose = home
         # Der Hund steht mit Blick zum Schiedsrichter, der Suchbereich liegt hinter ihm.
-        self._search_heading = normalize_angle(start_pose.yaw + math.pi)
+        self._search_heading = normalize_angle(home.yaw + math.pi)
         self._home_target_pose = Pose2D(
-            x=start_pose.x + params.home_stop_offset_m * math.cos(start_pose.yaw),
-            y=start_pose.y + params.home_stop_offset_m * math.sin(start_pose.yaw),
-            yaw=start_pose.yaw,
+            x=home.x + params.home_stop_offset_m * math.cos(home.yaw),
+            y=home.y + params.home_stop_offset_m * math.sin(home.yaw),
+            yaw=home.yaw,
         )
         self._home_staging_pose = Pose2D(
-            x=start_pose.x + params.home_approach_distance_m * math.cos(self._search_heading),
-            y=start_pose.y + params.home_approach_distance_m * math.sin(self._search_heading),
-            yaw=start_pose.yaw,
+            x=home.x + params.home_approach_distance_m * math.cos(self._search_heading),
+            y=home.y + params.home_approach_distance_m * math.sin(self._search_heading),
+            yaw=home.yaw,
         )
         self._home_stage_reached = False
         self._phase = SearchPhase.TURN_TO_SEARCH_AREA

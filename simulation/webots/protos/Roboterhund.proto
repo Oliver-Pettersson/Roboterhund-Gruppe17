@@ -12,7 +12,7 @@ PROTO Roboterhund [
   field SFString   name            "Roboterhund"
   field SFString   controller      "hund_demo"
   field MFString   controllerArgs  []
-  field SFString   window          "<generic>"
+  field SFString   window          "<none>"
   field SFBool     supervisor      FALSE
   field SFBool     synchronization TRUE
   field MFNode     extensionSlot   []
@@ -46,7 +46,6 @@ PROTO Roboterhund [
         translation 0.15 0 0.108
         children [
           CadShape { url [ "meshes/kopf.obj" ] }
-          Camera { translation 0.1 0 0 name "kamera" fieldOfView 1.2 width 640 height 480 }
         ]
         name "kopf"
       }

@@ -102,3 +102,22 @@ def test_reports_last_audio_level():
     detector.process(LOUD, now=0.0)
 
     assert detector.last_level > 750.0
+
+
+def test_set_threshold_and_reset_clear_state():
+    recognizer = ScriptedRecognizer([('sitz', 1.0)])
+    detector = make_detector(recognizer)
+    detector.set_threshold(10000.0)
+    assert detector.threshold == 10000.0
+
+    # Mit sehr hoher Schwelle wird auch LOUD ignoriert.
+    assert speak(detector, loud_chunks=4) == []
+    assert recognizer.accepted_chunks == 0
+
+    detector.set_threshold(-50.0)
+    assert detector.threshold == 0.0
+
+    detector.process(LOUD, now=0.0)
+    detector.reset()
+    assert detector.last_level == 0.0
+    assert recognizer.resets >= 1

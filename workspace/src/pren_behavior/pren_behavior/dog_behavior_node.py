@@ -76,12 +76,16 @@ class DogBehaviorNode(Node):
     # ------------------------------------------------------------ Parameter
 
     def _read_parameters(self) -> BehaviorParameters:
+        home_default = BehaviorParameters().home_pose
         search_defaults = SearchParameters()
         come_defaults = ComeHereParameters()
         self.declare_parameter('control_rate_hz', 20.0)
         self.declare_parameter('enforce_command_sources', True)
         self.declare_parameter('odom_timeout_s', 0.5)
         self.declare_parameter('bone_timeout_s', 0.5)
+        self.declare_parameter('home.x', home_default.x)
+        self.declare_parameter('home.y', home_default.y)
+        self.declare_parameter('home.yaw', home_default.yaw)
         self.declare_parameter('search.search_speed', search_defaults.search_speed)
         self.declare_parameter('search.return_speed', search_defaults.return_speed)
         self.declare_parameter('search.contact_distance_m', search_defaults.contact_distance_m)
@@ -99,6 +103,7 @@ class DogBehaviorNode(Node):
 
         return BehaviorParameters(
             enforce_command_sources=value('enforce_command_sources'),
+            home_pose=Pose2D(x=value('home.x'), y=value('home.y'), yaw=value('home.yaw')),
             search=SearchParameters(
                 search_speed=value('search.search_speed'),
                 return_speed=value('search.return_speed'),

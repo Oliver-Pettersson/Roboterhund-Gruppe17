@@ -7,6 +7,10 @@ dog_behavior:
     enforce_command_sources: true
     odom_timeout_s: 0.5         # ohne frische Odometrie haelt der Hund an
     bone_timeout_s: 0.5         # aeltere Knochenmeldungen werden verworfen
+    home:
+      x: 0.0
+      y: 0.0
+      yaw: 3.141592653589793
     search:
       search_speed: 0.58          # m/s beim Absuchen
       return_speed: 0.62          # m/s bei der Rueckfahrt

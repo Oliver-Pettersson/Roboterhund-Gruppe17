@@ -16,6 +16,7 @@ mit Pose, Knochenbeobachtung und Zeit aufgerufen.
 
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
+import math
 from typing import List, Optional, Tuple
 
 from pren_behavior.come_here import ComeHereManeuver, ComeHereParameters
@@ -76,6 +77,7 @@ class BehaviorParameters:
     """Alle einstellbaren Werte des Verhaltens."""
 
     enforce_command_sources: bool = True
+    home_pose: Pose2D = field(default_factory=lambda: Pose2D(0.0, 0.0, math.pi))
     search: SearchParameters = field(default_factory=SearchParameters)
     come_here: ComeHereParameters = field(default_factory=ComeHereParameters)
 
@@ -192,7 +194,8 @@ class DogStateMachine:
 
     def _start_pending_maneuver(self, pose: Pose2D, now: float) -> None:
         if self._pending_start is Command.SUCH:
-            self._search = SearchMission(pose, now, self._params.search)
+            self._search = SearchMission(
+                pose, now, self._params.search, home_pose=self._params.home_pose)
         elif self._pending_start is Command.HIER:
             self._come_here = ComeHereManeuver(pose, self._params.come_here)
         self._pending_start = None

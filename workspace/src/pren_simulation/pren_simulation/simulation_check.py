@@ -234,7 +234,8 @@ class SimulationCheck(Node):
         self.check_praise()
         self.check_come_here()
         for run in range(1, self.get_parameter('search_runs').value + 1):
-            self.reset_world()
+            if run > 1:
+                self.reset_world()
             self.check_search(run)
         passed = sum(result.passed for result in self.results)
         self.get_logger().info(f'Ergebnis: {passed}/{len(self.results)} Pruefungen bestanden.')

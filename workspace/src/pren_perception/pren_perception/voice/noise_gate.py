@@ -48,6 +48,12 @@ class NoiseGate:
         """Melde, ob gerade gesprochen wird."""
         return self._speaking
 
+    def reset(self) -> None:
+        """Verwirft gepufferte Bloecke und setzt die Sprecherkennung zurueck."""
+        self._pre_roll.clear()
+        self._speaking = False
+        self._quiet_chunks = 0
+
     def process(self, chunk: bytes) -> GateResult:
         """Bewertet einen Audioblock."""
         level = rms_level(chunk)

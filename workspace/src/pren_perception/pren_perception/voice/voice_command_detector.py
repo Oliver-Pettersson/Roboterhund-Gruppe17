@@ -45,6 +45,23 @@ class VoiceCommandDetector:
         self.last_level = 0.0
         self.last_rejected: List[RecognizedWord] = []
 
+    @property
+    def threshold(self) -> float:
+        """Aktuelle Rauschfilter-Schwelle."""
+        return float(self._gate.threshold)
+
+    def set_threshold(self, threshold: float) -> None:
+        """Setzt die Rauschfilter-Schwelle (>= 0)."""
+        self._gate.threshold = max(0.0, float(threshold))
+
+    def reset(self) -> None:
+        """Leert laufende Aeusserung, Rauschfilter und Erkenner."""
+        self._gate.reset()
+        self._recognizer.reset()
+        self._words = []
+        self._utterance_chunks = 0
+        self.last_level = 0.0
+
     def process(self, chunk: bytes, now: float) -> Optional[Command]:
         """Verarbeitet einen Audioblock. Gibt einen neu erkannten Befehl zurueck."""
         decision = self._gate.process(chunk)
